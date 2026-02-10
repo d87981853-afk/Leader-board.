@@ -1,0 +1,177 @@
+pip install python-telegram-bot==13.15
+
+from telegram import Update
+from telegram.ext import Updater, CommandHandler, CallbackContext
+from datetime import datetime
+
+TOKEN = Done! Congratulations on your new bot. You will find it at t.me/Kiberteam67_bot. You can now add a description, about section and profile picture for your bot, see /help for a list of commands. By the way, when you've finished creating your cool bot, ping our Bot Support if you want a better username for it. Just make sure the bot is fully operational before you do this.
+
+Use this token to access the HTTP API:
+8434273638:AAE_ogpq1hv58AUBKLZzxlaKFtf7Ho_YgE8
+Keep your token secure and store it safely, it can be used by anyone to control your bot.
+
+For a description of the Bot API, see this page: https://core.telegram.org/bots/api
+
+# структура:
+# teams = {
+#   "TeamName": {
+#       "members": ["user1", "user2", "user3"],
+#       "points": 0,
+#       "created": datetime
+#   }
+# }
+teams = {}
+
+# 🔐 проверка на админа
+def is_admin(update: Update, context: CallbackContext):
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    admins = context.bot.get_chat_administrators(chat_id)
+    return any(admin.user.id == user_id for admin in admins)
+
+# /create team user1 user2 user3 "TeamName"
+def create_team(update: Update, context: CallbackContext):
+    if not is_admin(update, context):
+        update.message.reply_text("❌ Только админы могут создавать команды")
+        return
+
+    if len(context.args) < 5:
+        update.message.reply_text(
+            '❗ Пример:\n/create team user1 user2 user3 "НазваниеКоманды"'
+        )
+        return
+
+    user1 = context.args[1]
+    user2 = context.args[2]
+    user3 = context.args[3]
+    team_name = " ".join(context.args[4:]).replace('"', "")
+
+    if team_name in teams:
+        update.message.reply_text("❌ Такая команда уже существует")
+        return
+
+    teams[team_name] = {
+        "members": [user1, user2, user3],
+        "points": 0,
+        "created": datetime.now()
+    }
+
+    update.message.reply_text(
+        f"✅ Команда *{team_name}* создана!\n"
+        f"👥 Участники: {user1}, {user2}, {user3}",
+        parse_mode="Markdown"
+    )
+
+# /ppoint team 1 "TeamName"
+def add_point(update: Update, context: CallbackContext):
+    if not is_admin(update, context):
+        update.message.reply_text("❌ Только админы")
+        return
+
+    team_name = " ".join(context.args[3:]).replace('"', "")
+
+    if team_name not in teams:
+        update.message.reply_text("❌ Команда не найдена")
+        return
+
+    teams[team_name]["points"] += 1
+    update.message.reply_text(f"➕ Команде {team_name} добавлен 1 балл")
+
+# /mpoint team 1 "TeamName"
+def remove_point(update: Update, context: CallbackContext):
+    if not is_admin(update, context):
+        update.message.reply_text("❌ Только админы")
+        return
+
+    team_name = " ".join(context.args[3:]).replace('"', "")
+
+    if team_name not in teams:
+        update.message.reply_text("❌ Команда не найдена")
+        return
+
+    teams[team_name]["points"] -= 1
+    update.message.reply_text(f"➖ У команды {team_name} отнят 1 балл")
+
+# /board team
+def board(update: Update, context: CallbackContext):
+    if not teams:
+        update.message.reply_text("📭 Команд пока нет")
+        return
+
+    sorted_teams = sorted(
+        teams.items(),
+        key=lambda x: x[1]["points"],
+        reverse=True
+    )
+
+    text = "🏆 *Таблица лидеров команд*\n\n"
+    for i, (name, data) in enumerate(sorted_teams, start=1):
+        text += f"{i}. {name} — {data['points']} 🏅\n"
+
+    update.message.reply_text(text, parse_mode="Markdown")
+
+# /team info "TeamName"
+def team_info(update: Update, context: CallbackContext):
+    team_name = " ".join(context.args).replace('"', "")
+
+    if team_name not in teams:
+        update.message.reply_text("❌ Команда не найдена")
+        return
+
+    data = teams[team_name]
+    sorted_teams = sorted(
+        teams.items(),
+        key=lambda x: x[1]["points"],
+        reverse=True
+    )
+    place = [name for name, _ in sorted_teams].index(team_name) + 1
+
+    text = (
+        f"ℹ️ *Команда:* {team_name}\n"
+        f"🏅 Баллы: {data['points']}\n"
+        f"🏆 Место: {place}\n"
+        f"👥 Участники: {', '.join(data['members'])}\n"
+        f"📅 Создана: {data['created'].strftime('%d.%m.%Y %H:%M')}"
+    )
+
+    update.message.reply_text(text, parse_mode="Markdown")
+
+def main():
+    updater = Updater(TOKEN)
+    dp = updater.dispatcher
+    dp.add_handler(CommandHandler("delete", delete_team))
+    dp.add_handler(CommandHandler("create", create_team))
+    dp.add_handler(CommandHandler("ppoint", add_point))
+    dp.add_handler(CommandHandler("mpoint", remove_point))
+    dp.add_handler(CommandHandler("board", board))
+    dp.add_handler(CommandHandler("team", team_info))
+
+    updater.start_polling()
+    updater.idle()
+def delete_team(update: Update, context: CallbackContext):
+    if not is_admin(update, context):
+        update.message.reply_text("❌ Только админы могут удалять команды")
+        return
+
+    if len(context.args) < 2:
+        update.message.reply_text(
+            '❗ Пример:\n/delete team "НазваниеКоманды"'
+        )
+        return
+
+    team_name = " ".join(context.args[1:]).replace('"', "")
+
+    if team_name not in teams:
+        update.message.reply_text("❌ Команда не найдена")
+        return
+
+    del teams[team_name]
+    save_teams()
+
+    update.message.reply_text(
+        f"🗑️ Команда *{team_name}* удалена",
+        parse_mode="Markdown"
+    )
+
+if __name__ == "__main__":
+    main()
